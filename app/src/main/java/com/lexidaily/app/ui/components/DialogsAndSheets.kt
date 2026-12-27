@@ -151,9 +151,11 @@ fun WordDetailSheet(
 fun SettingsSheet(
     dailyRefreshEnabled: Boolean,
     widgetTheme: WidgetTheme,
+    lastWidgetError: String?,
     onToggleDailyRefresh: (Boolean) -> Unit,
     onSelectWidgetTheme: (WidgetTheme) -> Unit,
     onPinWidget: () -> Unit,
+    onResetWidget: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -166,6 +168,7 @@ fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -243,6 +246,16 @@ fun SettingsSheet(
                 Text("Add Widget to Home Screen")
             }
 
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onResetWidget()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Reset & Refresh Widget Now")
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -256,7 +269,7 @@ fun SettingsSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "FREE APIS CONNECTED",
+                        text = "FREE APIS & STATUS · v${com.lexidaily.app.BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -269,9 +282,22 @@ fun SettingsSheet(
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
                     )
                     Text(
-                        text = "• Built-in 24-word offline fallback dictionary (no API keys required)",
+                        text = "• Built-in 24-word offline fallback dictionary",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (lastWidgetError.isNullOrBlank()) {
+                            "Widget status: Ready"
+                        } else {
+                            "Last widget issue: $lastWidgetError"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (lastWidgetError.isNullOrBlank()) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
             }

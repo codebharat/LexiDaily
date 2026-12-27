@@ -7,13 +7,15 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.lexidaily.app.LexiDailyApp
 import com.lexidaily.app.widget.WordWidget
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -26,29 +28,38 @@ class WordRefreshWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? LexiDailyApp ?: return Result.failure()
         val repository = app.container.wordRepository
+        val prefsStore = app.container.wordPreferences
         val isDailyCheck = inputData.getBoolean(KEY_IS_DAILY_CHECK, false)
         val forceNewWord = inputData.getBoolean(KEY_FORCE_NEW_WORD, false)
 
         return try {
-            if (forceNewWord) {
-                repository.setWidgetRefreshing(true)
-                repository.fetchNewWord(isDailyRollover = false)
-            } else if (isDailyCheck) {
-                val prefs = app.container.wordPreferences.getSnapshot()
+            if (isDailyCheck && !forceNewWord) {
+                val prefs = prefsStore.getSnapshot()
                 if (!prefs.dailyRefreshEnabled) {
                     return Result.success()
                 }
-                repository.ensureDailyWord()
+                withTimeoutOrNull(18_000L) {
+                    repository.ensureDailyWord()
+                }
             } else {
-                repository.setWidgetRefreshing(true)
-                repository.fetchNewWord(isDailyRollover = false)
+                prefsStore.setWidgetRefreshing(true)
+                WordWidget().updateAllSafe(applicationContext)
+                val fetched = withTimeoutOrNull(18_000L) {
+                    repository.fetchNewWord(isDailyRollover = false)
+                }
+                if (fetched == null) {
+                    prefsStore.setLastWidgetError("Background refresh timed out after 18s.")
+                }
             }
-            WordWidget().updateAllSafe(applicationContext)
             Result.success()
-        } catch (_: Exception) {
-            repository.setWidgetRefreshing(false)
-            WordWidget().updateAllSafe(applicationContext)
+        } catch (t: Throwable) {
+            prefsStore.setLastWidgetError("${t.javaClass.simpleName}: ${t.message ?: "unknown error"}")
             Result.retry()
+        } finally {
+            withContext(NonCancellable) {
+                prefsStore.setWidgetRefreshing(false)
+                WordWidget().updateAllSafe(applicationContext)
+            }
         }
     }
 
@@ -60,12 +71,12 @@ class WordRefreshWorker(
 
 object DailyWordScheduler {
     private const val DAILY_WORK_NAME = "lexidaily_daily_word_sync"
+    private const val DAILY_CHECK_WORK_NAME = "lexidaily_daily_check"
     private const val INSTANT_REFRESH_WORK_NAME = "lexidaily_instant_refresh"
 
     /**
      * Schedules a 24-hour periodic sync targeting 08:00 local time.
-     * Note: Android WorkManager runs even without network constraints so
-     * offline fallback works seamlessly if a user wakes up offline.
+     * Runs without network constraints so offline fallback still rolls over cleanly.
      */
     fun scheduleDailySync(context: Context, enabled: Boolean) {
         val workManager = WorkManager.getInstance(context)
@@ -92,9 +103,24 @@ object DailyWordScheduler {
         )
     }
 
+    fun enqueueDailyCheck(context: Context) {
+        val request = OneTimeWorkRequestBuilder<WordRefreshWorker>()
+            .setInputData(workDataOf(WordRefreshWorker.KEY_IS_DAILY_CHECK to true))
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            DAILY_CHECK_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    /**
+     * Standard (non-expedited) one-time refresh to avoid missing getForegroundInfo()
+     * crashes on Android 8-11 and OEM foreground-service restrictions.
+     */
     fun enqueueInstantRefresh(context: Context) {
         val request = OneTimeWorkRequestBuilder<WordRefreshWorker>()
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setInputData(workDataOf(WordRefreshWorker.KEY_FORCE_NEW_WORD to true))
             .build()
 

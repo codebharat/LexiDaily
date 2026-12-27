@@ -278,7 +278,7 @@ class DefaultWordRepository(
             .shuffled()
 
         // Cap dictionary lookups per batch to keep widget refreshes snappy
-        for (candidate in filtered.take(5)) {
+        for (candidate in filtered.take(3)) {
             val entry = remoteDataSource.lookupWord(
                 word = candidate,
                 shownDate = shownDate,

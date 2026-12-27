@@ -3,6 +3,8 @@ package com.lexidaily.app.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,9 @@ import com.lexidaily.app.R
 import com.lexidaily.app.domain.model.DictionaryWord
 import com.lexidaily.app.domain.model.WidgetTheme
 import com.lexidaily.app.worker.DailyWordScheduler
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 class WordWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -62,6 +67,11 @@ class WordWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
+/**
+ * Fetches a new word directly inside the Glance ActionCallback coroutine (no expedited
+ * WorkManager delay or missing getForegroundInfo crash), with a hard timeout and
+ * NonCancellable cleanup so the spinner can never stay stuck.
+ */
 class RefreshWordAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
@@ -69,8 +79,33 @@ class RefreshWordAction : ActionCallback {
         parameters: ActionParameters
     ) {
         val app = context.applicationContext as? LexiDailyApp ?: return
-        app.container.wordRepository.setWidgetRefreshing(true)
-        DailyWordScheduler.enqueueInstantRefresh(context)
+        val repo = app.container.wordRepository
+        val prefs = app.container.wordPreferences
+
+        // Ignore duplicate taps only while an active (non-stale) refresh is in flight
+        if (prefs.getSnapshot().isActivelyRefreshing()) {
+            return
+        }
+
+        prefs.setWidgetRefreshing(true)
+        prefs.setLastWidgetError(null)
+        WordWidget().updateAllSafe(context)
+
+        try {
+            val fetched = withTimeoutOrNull(18_000L) {
+                repo.fetchNewWord(isDailyRollover = false)
+            }
+            if (fetched == null) {
+                prefs.setLastWidgetError("Refresh timed out after 18s.")
+            }
+        } catch (t: Throwable) {
+            prefs.setLastWidgetError("${t.javaClass.simpleName}: ${t.message ?: "unknown error"}")
+        } finally {
+            withContext(NonCancellable) {
+                prefs.setWidgetRefreshing(false)
+                WordWidget().updateAllSafe(context)
+            }
+        }
     }
 }
 
@@ -83,7 +118,11 @@ class ToggleFavoriteAction : ActionCallback {
         val wordId = parameters[WORD_ID_KEY] ?: return
         if (wordId <= 0L) return
         val app = context.applicationContext as? LexiDailyApp ?: return
-        app.container.wordRepository.toggleFavorite(wordId)
+        runCatching {
+            app.container.wordRepository.toggleFavorite(wordId)
+        }.onFailure { t ->
+            app.container.wordPreferences.setLastWidgetError("Bookmark error: ${t.message}")
+        }
         WordWidget().updateAllSafe(context)
     }
 
@@ -101,26 +140,36 @@ class WordWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as LexiDailyApp
         val repository = app.container.wordRepository
+        val prefsStore = app.container.wordPreferences
 
-        val prefs = app.container.wordPreferences.getSnapshot()
-        val today = LocalDate.now().toString()
-        val existingWord = repository.getCurrentWordSnapshot()
-
-        // Ensure widget always displays a word immediately; trigger daily rollover if stale
-        val word = existingWord ?: repository.ensureDailyWord()
-        if (existingWord != null && prefs.dailyRefreshEnabled && prefs.lastDailyDate != today) {
-            DailyWordScheduler.enqueueInstantRefresh(context)
+        val initialPrefs = prefsStore.getSnapshot()
+        // Auto-heal any stale refreshing flag left behind if the OS killed a previous refresh
+        if (initialPrefs.isWidgetRefreshing && !initialPrefs.isActivelyRefreshing()) {
+            prefsStore.setWidgetRefreshing(false)
         }
 
-        val currentPrefs = app.container.wordPreferences.getSnapshot()
+        val initialWord = repository.getCurrentWordSnapshot() ?: repository.ensureDailyWord()
+
+        val today = LocalDate.now().toString()
+        if (initialPrefs.dailyRefreshEnabled && initialPrefs.lastDailyDate != today) {
+            DailyWordScheduler.enqueueDailyCheck(context)
+        }
+
+        val refreshedPrefs = prefsStore.getSnapshot()
 
         provideContent {
+            // Collect live Room & DataStore flows inside provideContent so updates
+            // immediately recompose even while a Glance session is already warm.
+            val liveWord by repository.currentWord.collectAsState(initial = initialWord)
+            val livePrefs by repository.preferences.collectAsState(initial = refreshedPrefs)
+            val wordToShow = liveWord ?: initialWord
+
             GlanceTheme {
                 WordWidgetContent(
                     context = context,
-                    word = word,
-                    theme = currentPrefs.widgetTheme,
-                    isRefreshing = currentPrefs.isWidgetRefreshing
+                    word = wordToShow,
+                    theme = livePrefs.widgetTheme,
+                    isRefreshing = livePrefs.isActivelyRefreshing()
                 )
             }
         }
@@ -263,7 +312,9 @@ private fun WordWidgetContent(
 
                 if (isRefreshing) {
                     Box(
-                        modifier = GlanceModifier.size(28.dp),
+                        modifier = GlanceModifier
+                            .size(28.dp)
+                            .clickable(actionRunCallback<RefreshWordAction>()),
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(

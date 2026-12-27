@@ -212,9 +212,11 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
         SettingsSheet(
             dailyRefreshEnabled = state.dailyRefreshEnabled,
             widgetTheme = state.widgetTheme,
+            lastWidgetError = state.lastWidgetError,
             onToggleDailyRefresh = viewModel::setDailyRefreshEnabled,
             onSelectWidgetTheme = viewModel::setWidgetTheme,
             onPinWidget = { requestPinLexiWidget(context) },
+            onResetWidget = viewModel::resetAndRefreshWidget,
             onDismiss = { viewModel.setShowSettings(false) }
         )
     }

@@ -31,6 +31,7 @@ data class LexiDailyUiState(
     val dailyRefreshEnabled: Boolean = true,
     val widgetTheme: WidgetTheme = WidgetTheme.PARCHMENT,
     val lastUpdatedMillis: Long = 0L,
+    val lastWidgetError: String? = null,
     val historyQuery: String = "",
     val favoritesQuery: String = "",
     val selectedTab: AppTab = AppTab.TODAY,
@@ -99,11 +100,12 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
             history = history,
             favorites = favorites,
             isLoading = local.isLoading && current == null,
-            isRefreshing = local.isRefreshing || prefs.isWidgetRefreshing,
+            isRefreshing = local.isRefreshing || prefs.isActivelyRefreshing(),
             isLookingUp = local.isLookingUp,
             dailyRefreshEnabled = prefs.dailyRefreshEnabled,
             widgetTheme = prefs.widgetTheme,
             lastUpdatedMillis = prefs.lastUpdatedMillis,
+            lastWidgetError = prefs.lastWidgetError,
             historyQuery = local.historyQuery,
             favoritesQuery = local.favoritesQuery,
             selectedTab = local.selectedTab,
@@ -280,5 +282,13 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun consumeFeedback() {
         transientState.update { it.copy(feedbackMessage = null) }
+    }
+
+    fun resetAndRefreshWidget() {
+        viewModelScope.launch {
+            app.container.wordPreferences.setLastWidgetError(null)
+            repository.setWidgetRefreshing(false)
+            refreshWord()
+        }
     }
 }

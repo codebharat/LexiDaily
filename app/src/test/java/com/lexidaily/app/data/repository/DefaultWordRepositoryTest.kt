@@ -91,6 +91,14 @@ class DefaultWordRepositoryTest {
         assertEquals(3, syncs)
     }
 
+    @Test
+    fun isActivelyRefreshing_expiresAfterTimeout() {
+        val fresh = AppPreferences(isWidgetRefreshing = true, refreshStartedAtMillis = 10_000L)
+        assertTrue(fresh.isActivelyRefreshing(nowMillis = 20_000L))
+        assertFalse(fresh.isActivelyRefreshing(nowMillis = 35_000L))
+        assertFalse(AppPreferences(isWidgetRefreshing = false, refreshStartedAtMillis = 10_000L).isActivelyRefreshing(11_000L))
+    }
+
     private class FakeRemoteDataSource(
         private val randomBatches: ArrayDeque<List<String>>
     ) : DictionaryRemoteDataSource {
@@ -139,6 +147,10 @@ class DefaultWordRepositoryTest {
 
         override suspend fun setWidgetRefreshing(refreshing: Boolean) {
             state.value = state.value.copy(isWidgetRefreshing = refreshing)
+        }
+
+        override suspend fun setLastWidgetError(error: String?) {
+            state.value = state.value.copy(lastWidgetError = error)
         }
 
         override suspend fun setDailyRefreshEnabled(enabled: Boolean) {
