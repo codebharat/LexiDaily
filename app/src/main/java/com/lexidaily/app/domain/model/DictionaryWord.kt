@@ -35,6 +35,38 @@ enum class WidgetTheme(val key: String, val displayName: String) {
     }
 }
 
+enum class WordLevel(
+    val key: String,
+    val displayName: String,
+    val description: String
+) {
+    EVERYDAY(
+        key = "everyday",
+        displayName = "Everyday",
+        description = "Practical words you naturally hear and use in daily conversations."
+    ),
+    EXPRESSIVE(
+        key = "expressive",
+        displayName = "Smart & Work",
+        description = "Clear, expressive vocabulary upgrades for meetings, writing, and reading."
+    ),
+    ADVANCED(
+        key = "advanced",
+        displayName = "Advanced",
+        description = "Richer literary and academic words to stretch your vocabulary."
+    ),
+    WILDCARD(
+        key = "wildcard",
+        displayName = "Wildcard API",
+        description = "Unfiltered surprises from Random Word API (inflections filtered out)."
+    );
+
+    companion object {
+        fun fromKey(key: String?): WordLevel =
+            entries.firstOrNull { it.key == key } ?: EXPRESSIVE
+    }
+}
+
 data class DictionaryWord(
     val id: Long = 0L,
     val word: String,

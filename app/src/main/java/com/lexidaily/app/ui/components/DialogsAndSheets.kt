@@ -151,9 +151,11 @@ fun WordDetailSheet(
 fun SettingsSheet(
     dailyRefreshEnabled: Boolean,
     widgetTheme: WidgetTheme,
+    wordLevel: com.lexidaily.app.domain.model.WordLevel,
     lastWidgetError: String?,
     onToggleDailyRefresh: (Boolean) -> Unit,
     onSelectWidgetTheme: (WidgetTheme) -> Unit,
+    onSelectWordLevel: (com.lexidaily.app.domain.model.WordLevel) -> Unit,
     onPinWidget: () -> Unit,
     onResetWidget: () -> Unit,
     onDismiss: () -> Unit
@@ -177,6 +179,40 @@ fun SettingsSheet(
                 text = "Settings & Widget",
                 style = MaterialTheme.typography.headlineSmall
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "WORD LEVEL",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.lexidaily.app.domain.model.WordLevel.entries.forEach { level ->
+                        FilterChip(
+                            selected = wordLevel == level,
+                            onClick = { onSelectWordLevel(level) },
+                            label = {
+                                Text(
+                                    text = level.displayName,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        )
+                    }
+                }
+                Text(
+                    text = wordLevel.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

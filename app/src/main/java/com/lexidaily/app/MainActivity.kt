@@ -167,9 +167,11 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
                     isLoading = state.isLoading,
                     isRefreshing = state.isRefreshing,
                     widgetTheme = state.widgetTheme,
+                    wordLevel = state.wordLevel,
                     onRefresh = viewModel::refreshWord,
                     onToggleFavorite = viewModel::toggleFavorite,
-                    onLookupTerm = { viewModel.lookupWord(it, closeDialogOnSuccess = false) }
+                    onLookupTerm = { viewModel.lookupWord(it, closeDialogOnSuccess = false) },
+                    onOpenSettings = { viewModel.setShowSettings(true) }
                 )
 
                 AppTab.HISTORY -> HistoryScreen(
@@ -212,9 +214,11 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
         SettingsSheet(
             dailyRefreshEnabled = state.dailyRefreshEnabled,
             widgetTheme = state.widgetTheme,
+            wordLevel = state.wordLevel,
             lastWidgetError = state.lastWidgetError,
             onToggleDailyRefresh = viewModel::setDailyRefreshEnabled,
             onSelectWidgetTheme = viewModel::setWidgetTheme,
+            onSelectWordLevel = viewModel::setWordLevel,
             onPinWidget = { requestPinLexiWidget(context) },
             onResetWidget = viewModel::resetAndRefreshWidget,
             onDismiss = { viewModel.setShowSettings(false) }

@@ -62,9 +62,11 @@ fun TodayScreen(
     isLoading: Boolean,
     isRefreshing: Boolean,
     widgetTheme: WidgetTheme,
+    wordLevel: com.lexidaily.app.domain.model.WordLevel,
     onRefresh: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
-    onLookupTerm: (String) -> Unit
+    onLookupTerm: (String) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -130,11 +132,13 @@ fun TodayScreen(
         item {
             HeroWordCard(
                 word = word,
+                wordLevel = wordLevel,
                 isRefreshing = isRefreshing,
                 spinAngle = if (isRefreshing) spinAngle else 0f,
                 onRefresh = onRefresh,
                 onToggleFavorite = { onToggleFavorite(word.id) },
-                onShare = { shareWord(context, word) }
+                onShare = { shareWord(context, word) },
+                onOpenSettings = onOpenSettings
             )
         }
 
@@ -171,11 +175,13 @@ fun TodayScreen(
 @Composable
 private fun HeroWordCard(
     word: DictionaryWord,
+    wordLevel: com.lexidaily.app.domain.model.WordLevel,
     isRefreshing: Boolean,
     spinAngle: Float,
     onRefresh: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val prettyDate = runCatching {
         LocalDate.parse(word.shownDate)
@@ -208,12 +214,17 @@ private fun HeroWordCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = prettyDate,
+                        text = "$prettyDate · ${wordLevel.displayName}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                SourceBadge(source = word.source)
+                androidx.compose.material3.Surface(
+                    onClick = onOpenSettings,
+                    color = androidx.compose.ui.graphics.Color.Transparent
+                ) {
+                    SourceBadge(source = word.source)
+                }
             }
 
             Text(

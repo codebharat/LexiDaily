@@ -30,6 +30,7 @@ data class LexiDailyUiState(
     val isLookingUp: Boolean = false,
     val dailyRefreshEnabled: Boolean = true,
     val widgetTheme: WidgetTheme = WidgetTheme.PARCHMENT,
+    val wordLevel: com.lexidaily.app.domain.model.WordLevel = com.lexidaily.app.domain.model.WordLevel.EXPRESSIVE,
     val lastUpdatedMillis: Long = 0L,
     val lastWidgetError: String? = null,
     val historyQuery: String = "",
@@ -104,6 +105,7 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
             isLookingUp = local.isLookingUp,
             dailyRefreshEnabled = prefs.dailyRefreshEnabled,
             widgetTheme = prefs.widgetTheme,
+            wordLevel = prefs.wordLevel,
             lastUpdatedMillis = prefs.lastUpdatedMillis,
             lastWidgetError = prefs.lastWidgetError,
             historyQuery = local.historyQuery,
@@ -282,6 +284,16 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun consumeFeedback() {
         transientState.update { it.copy(feedbackMessage = null) }
+    }
+
+    fun setWordLevel(level: com.lexidaily.app.domain.model.WordLevel) {
+        viewModelScope.launch {
+            repository.setWordLevel(level)
+            transientState.update {
+                it.copy(feedbackMessage = "Word level: ${level.displayName}")
+            }
+            refreshWord()
+        }
     }
 
     fun resetAndRefreshWidget() {

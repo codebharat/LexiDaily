@@ -8,6 +8,7 @@ import com.lexidaily.app.data.local.WordPreferences
 import com.lexidaily.app.data.remote.DictionaryRemoteDataSource
 import com.lexidaily.app.domain.model.DictionaryWord
 import com.lexidaily.app.domain.model.WidgetTheme
+import com.lexidaily.app.domain.model.WordLevel
 import com.lexidaily.app.domain.model.WordSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,7 @@ interface WordRepository {
     suspend fun clearHistoryExceptFavorites()
     suspend fun setDailyRefreshEnabled(enabled: Boolean)
     suspend fun setWidgetTheme(theme: WidgetTheme)
+    suspend fun setWordLevel(level: WordLevel)
     suspend fun setWidgetRefreshing(refreshing: Boolean)
 }
 
@@ -90,11 +92,13 @@ class DefaultWordRepository(
     override suspend fun fetchNewWord(isDailyRollover: Boolean): DictionaryWord = fetchMutex.withLock {
         val today = dateProvider()
         val now = timeProvider()
-        val recentWords = wordDao.getRecentWords(limit = 60).toSet()
+        val prefs = preferencesStore.getSnapshot()
+        val recentWords = wordDao.getRecentWords(limit = 350).toSet()
         val currentWordText = getCurrentWordSnapshot()?.word?.lowercase()
         val excluded = if (currentWordText != null) recentWords + currentWordText else recentWords
 
         val fetchedFromApi = tryFetchVerifiedRandomWord(
+            wordLevel = prefs.wordLevel,
             excludedWords = excluded,
             shownDate = today,
             fetchedAtMillis = now,
@@ -232,20 +236,45 @@ class DefaultWordRepository(
         onWidgetSyncRequested()
     }
 
+    override suspend fun setWordLevel(level: WordLevel) {
+        preferencesStore.setWordLevel(level)
+    }
+
     override suspend fun setWidgetRefreshing(refreshing: Boolean) {
         preferencesStore.setWidgetRefreshing(refreshing)
         onWidgetSyncRequested()
     }
 
     private suspend fun tryFetchVerifiedRandomWord(
+        wordLevel: WordLevel,
         excludedWords: Set<String>,
         shownDate: String,
         fetchedAtMillis: Long,
         isDailyWord: Boolean
     ): DictionaryWord? {
-        // Attempt 1: accessible words (diff=1, up to 5 words per API spec)
+        if (wordLevel != WordLevel.WILDCARD) {
+            val curatedCandidates = com.lexidaily.app.data.local.CuratedWordPools.pickCandidates(
+                level = wordLevel,
+                excludedWords = excludedWords,
+                count = 4
+            )
+            findBestValidWord(
+                candidates = curatedCandidates,
+                excludedWords = excludedWords,
+                shownDate = shownDate,
+                fetchedAtMillis = fetchedAtMillis,
+                isDailyWord = isDailyWord
+            )?.let { return it }
+            return null
+        }
+
+        // Wildcard mode: pull from Random Word API and filter out awkward inflections
         val primaryCandidates = remoteDataSource.fetchRandomWords(count = 5, difficulty = 1)
-        findFirstValidWord(
+            .let { raw ->
+                val clean = raw.filter(com.lexidaily.app.data.local.CuratedWordPools::isCleanWildcardCandidate)
+                clean.ifEmpty { raw }
+            }
+        findBestValidWord(
             candidates = primaryCandidates,
             excludedWords = excludedWords,
             shownDate = shownDate,
@@ -253,9 +282,13 @@ class DefaultWordRepository(
             isDailyWord = isDailyWord
         )?.let { return it }
 
-        // Attempt 2: fallback without diff filter only if Attempt 1 yielded no valid entry
+        // Fallback without diff filter only if Attempt 1 yielded no valid entry
         val fallbackCandidates = remoteDataSource.fetchRandomWords(count = 8, difficulty = null)
-        return findFirstValidWord(
+            .let { raw ->
+                val clean = raw.filter(com.lexidaily.app.data.local.CuratedWordPools::isCleanWildcardCandidate)
+                clean.ifEmpty { raw }
+            }
+        return findBestValidWord(
             candidates = fallbackCandidates,
             excludedWords = excludedWords,
             shownDate = shownDate,
@@ -264,7 +297,12 @@ class DefaultWordRepository(
         )
     }
 
-    private suspend fun findFirstValidWord(
+    /**
+     * Looks up up to 3 candidate words live via Free Dictionary API.
+     * Immediately returns the first entry that includes a real example sentence;
+     * otherwise keeps the first valid entry as a fallback.
+     */
+    private suspend fun findBestValidWord(
         candidates: List<String>,
         excludedWords: Set<String>,
         shownDate: String,
@@ -277,7 +315,7 @@ class DefaultWordRepository(
             .ifEmpty { candidates }
             .shuffled()
 
-        // Cap dictionary lookups per batch to keep widget refreshes snappy
+        var fallbackEntry: DictionaryWord? = null
         for (candidate in filtered.take(3)) {
             val entry = remoteDataSource.lookupWord(
                 word = candidate,
@@ -285,9 +323,15 @@ class DefaultWordRepository(
                 fetchedAtMillis = fetchedAtMillis,
                 source = WordSource.LIVE_API,
                 isDailyWord = isDailyWord
-            )
-            if (entry != null) return entry
+            ) ?: continue
+
+            if (!entry.primaryExample.isNullOrBlank()) {
+                return entry
+            }
+            if (fallbackEntry == null) {
+                fallbackEntry = entry
+            }
         }
-        return null
+        return fallbackEntry
     }
 }

@@ -7,6 +7,7 @@ import com.lexidaily.app.data.local.WordPreferences
 import com.lexidaily.app.data.remote.DictionaryRemoteDataSource
 import com.lexidaily.app.domain.model.DictionaryWord
 import com.lexidaily.app.domain.model.WidgetTheme
+import com.lexidaily.app.domain.model.WordLevel
 import com.lexidaily.app.domain.model.WordMeaning
 import com.lexidaily.app.domain.model.WordSource
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,7 @@ class DefaultWordRepositoryTest {
         )
         val repo = DefaultWordRepository(
             wordDao = FakeWordDao(),
-            preferencesStore = FakeWordPreferences(),
+            preferencesStore = FakeWordPreferences(AppPreferences(wordLevel = WordLevel.WILDCARD)),
             remoteDataSource = remote,
             dateProvider = { currentDate },
             timeProvider = { 1000L },
@@ -55,8 +56,25 @@ class DefaultWordRepositoryTest {
     }
 
     @Test
-    fun fetchNewWord_fallsBackToOfflineBankWhenApisFail() = runTest {
+    fun fetchNewWord_curatedModeSkipsRandomApiAndLooksUpLiveDictionary() = runTest {
         val remote = FakeRemoteDataSource(randomBatches = ArrayDeque())
+        val repo = DefaultWordRepository(
+            wordDao = FakeWordDao(),
+            preferencesStore = FakeWordPreferences(AppPreferences(wordLevel = WordLevel.EXPRESSIVE)),
+            remoteDataSource = remote,
+            dateProvider = { "2026-12-27" },
+            timeProvider = { 2000L }
+        )
+
+        val word = repo.fetchNewWord(isDailyRollover = false)
+        assertEquals(0, remote.randomCalls)
+        assertTrue(remote.lookupCalls >= 1)
+        assertEquals(WordSource.LIVE_API, word.source)
+    }
+
+    @Test
+    fun fetchNewWord_fallsBackToOfflineBankWhenApisFail() = runTest {
+        val remote = FakeRemoteDataSource(randomBatches = ArrayDeque(), returnNullLookup = true)
         val repo = DefaultWordRepository(
             wordDao = FakeWordDao(),
             preferencesStore = FakeWordPreferences(),
@@ -71,12 +89,31 @@ class DefaultWordRepositoryTest {
     }
 
     @Test
+    fun fetchNewWord_prefersCandidateWithExampleSentence() = runTest {
+        val remote = FakeRemoteDataSource(
+            randomBatches = ArrayDeque(listOf(listOf("alpha", "beta"))),
+            wordsWithoutExamples = setOf("alpha")
+        )
+        val repo = DefaultWordRepository(
+            wordDao = FakeWordDao(),
+            preferencesStore = FakeWordPreferences(AppPreferences(wordLevel = WordLevel.WILDCARD)),
+            remoteDataSource = remote,
+            dateProvider = { "2026-12-27" },
+            timeProvider = { 2000L }
+        )
+
+        val word = repo.fetchNewWord()
+        assertEquals("beta", word.word)
+        assertEquals("Example with beta.", word.primaryExample)
+    }
+
+    @Test
     fun toggleFavorite_flipsStateAndNotifiesWidget() = runTest {
         var syncs = 0
         val remote = FakeRemoteDataSource(randomBatches = ArrayDeque(listOf(listOf("lucid"))))
         val repo = DefaultWordRepository(
             wordDao = FakeWordDao(),
-            preferencesStore = FakeWordPreferences(),
+            preferencesStore = FakeWordPreferences(AppPreferences(wordLevel = WordLevel.WILDCARD)),
             remoteDataSource = remote,
             dateProvider = { "2026-12-27" },
             timeProvider = { 3000L },
@@ -100,9 +137,12 @@ class DefaultWordRepositoryTest {
     }
 
     private class FakeRemoteDataSource(
-        private val randomBatches: ArrayDeque<List<String>>
+        private val randomBatches: ArrayDeque<List<String>>,
+        private val returnNullLookup: Boolean = false,
+        private val wordsWithoutExamples: Set<String> = emptySet()
     ) : DictionaryRemoteDataSource {
         var randomCalls = 0
+        var lookupCalls = 0
 
         override suspend fun fetchRandomWords(count: Int, difficulty: Int?): List<String> {
             randomCalls++
@@ -115,24 +155,30 @@ class DefaultWordRepositoryTest {
             fetchedAtMillis: Long,
             source: WordSource,
             isDailyWord: Boolean
-        ): DictionaryWord = DictionaryWord(
-            word = word,
-            phonetic = "/test/",
-            partOfSpeech = "adjective",
-            primaryDefinition = "Definition for $word",
-            primaryExample = "Example with $word.",
-            meanings = listOf(WordMeaning(partOfSpeech = "adjective")),
-            synonyms = listOf("bright"),
-            antonyms = listOf("dark"),
-            source = source,
-            isDailyWord = isDailyWord,
-            shownDate = shownDate,
-            fetchedAtMillis = fetchedAtMillis
-        )
+        ): DictionaryWord? {
+            lookupCalls++
+            if (returnNullLookup) return null
+            return DictionaryWord(
+                word = word,
+                phonetic = "/test/",
+                partOfSpeech = "adjective",
+                primaryDefinition = "Definition for $word",
+                primaryExample = if (word in wordsWithoutExamples) null else "Example with $word.",
+                meanings = listOf(WordMeaning(partOfSpeech = "adjective")),
+                synonyms = listOf("bright"),
+                antonyms = listOf("dark"),
+                source = source,
+                isDailyWord = isDailyWord,
+                shownDate = shownDate,
+                fetchedAtMillis = fetchedAtMillis
+            )
+        }
     }
 
-    private class FakeWordPreferences : WordPreferences {
-        private val state = MutableStateFlow(AppPreferences())
+    private class FakeWordPreferences(
+        initial: AppPreferences = AppPreferences()
+    ) : WordPreferences {
+        private val state = MutableStateFlow(initial)
         override val preferencesFlow: Flow<AppPreferences> = state
         override suspend fun getSnapshot(): AppPreferences = state.value
 
@@ -159,6 +205,10 @@ class DefaultWordRepositoryTest {
 
         override suspend fun setWidgetTheme(theme: WidgetTheme) {
             state.value = state.value.copy(widgetTheme = theme)
+        }
+
+        override suspend fun setWordLevel(level: WordLevel) {
+            state.value = state.value.copy(wordLevel = level)
         }
     }
 

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lexidaily.app.domain.model.WidgetTheme
+import com.lexidaily.app.domain.model.WordLevel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,6 +24,7 @@ data class AppPreferences(
     val lastUpdatedMillis: Long = 0L,
     val dailyRefreshEnabled: Boolean = true,
     val widgetTheme: WidgetTheme = WidgetTheme.PARCHMENT,
+    val wordLevel: WordLevel = WordLevel.EXPRESSIVE,
     val isWidgetRefreshing: Boolean = false,
     val refreshStartedAtMillis: Long = 0L,
     val lastWidgetError: String? = null
@@ -43,6 +45,7 @@ interface WordPreferences {
     suspend fun setLastWidgetError(error: String?)
     suspend fun setDailyRefreshEnabled(enabled: Boolean)
     suspend fun setWidgetTheme(theme: WidgetTheme)
+    suspend fun setWordLevel(level: WordLevel)
 }
 
 class DataStoreWordPreferences(private val context: Context) : WordPreferences {
@@ -53,6 +56,7 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
         val LAST_UPDATED_MILLIS = longPreferencesKey("last_updated_millis")
         val DAILY_REFRESH_ENABLED = booleanPreferencesKey("daily_refresh_enabled")
         val WIDGET_THEME = stringPreferencesKey("widget_theme")
+        val WORD_LEVEL = stringPreferencesKey("word_level")
         val IS_WIDGET_REFRESHING = booleanPreferencesKey("is_widget_refreshing")
         val REFRESH_STARTED_AT = longPreferencesKey("refresh_started_at_millis")
         val LAST_WIDGET_ERROR = stringPreferencesKey("last_widget_error")
@@ -65,6 +69,7 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
             lastUpdatedMillis = prefs[Keys.LAST_UPDATED_MILLIS] ?: 0L,
             dailyRefreshEnabled = prefs[Keys.DAILY_REFRESH_ENABLED] ?: true,
             widgetTheme = WidgetTheme.fromKey(prefs[Keys.WIDGET_THEME]),
+            wordLevel = WordLevel.fromKey(prefs[Keys.WORD_LEVEL]),
             isWidgetRefreshing = prefs[Keys.IS_WIDGET_REFRESHING] ?: false,
             refreshStartedAtMillis = prefs[Keys.REFRESH_STARTED_AT] ?: 0L,
             lastWidgetError = prefs[Keys.LAST_WIDGET_ERROR]?.takeIf { it.isNotBlank() }
@@ -116,6 +121,12 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
     override suspend fun setWidgetTheme(theme: WidgetTheme) {
         context.lexiDailyDataStore.edit { prefs ->
             prefs[Keys.WIDGET_THEME] = theme.key
+        }
+    }
+
+    override suspend fun setWordLevel(level: WordLevel) {
+        context.lexiDailyDataStore.edit { prefs ->
+            prefs[Keys.WORD_LEVEL] = level.key
         }
     }
 }
