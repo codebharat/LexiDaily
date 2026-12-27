@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LexiDaily</string>
+    <string name="widget_name">LexiDaily Word Widget</string>
+    <string name="widget_description">Shows a new English dictionary word every day, with instant one-tap refresh and bookmarking.</string>
+</resources>

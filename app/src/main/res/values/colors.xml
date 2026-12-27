@@ -1,0 +1,10 @@
+<resources>
+    <color name="parchment_bg">#FBF6EE</color>
+    <color name="parchment_chip">#F1E5D5</color>
+    <color name="ink_dark">#1F1A17</color>
+    <color name="ink_body">#3E352F</color>
+    <color name="ink_muted">#74685E</color>
+    <color name="terracotta">#B84A32</color>
+    <color name="sage">#3D6B59</color>
+    <color name="icon_bg">#221B17</color>
+</resources>
