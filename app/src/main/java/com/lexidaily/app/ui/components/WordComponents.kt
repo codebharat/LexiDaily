@@ -31,6 +31,9 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -167,11 +170,89 @@ fun SourceBadge(source: WordSource, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun PronunciationBar(
+    word: String,
+    activeUtteranceId: String?,
+    onSpeakWord: () -> Unit,
+    onSpeakSlow: () -> Unit,
+    onSpellWord: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cleanKey = word.trim().lowercase()
+    val wordActive = activeUtteranceId == "word:$cleanKey"
+    val slowActive = activeUtteranceId == "slow:$cleanKey"
+    val spellActive = activeUtteranceId == "spell:$cleanKey"
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AudioActionChip(
+            label = "Listen",
+            active = wordActive,
+            icon = Icons.Rounded.VolumeUp,
+            onClick = onSpeakWord
+        )
+        AudioActionChip(
+            label = "0.7× Slow",
+            active = slowActive,
+            icon = Icons.Rounded.SlowMotionVideo,
+            onClick = onSpeakSlow
+        )
+        AudioActionChip(
+            label = "Spell",
+            active = spellActive,
+            icon = Icons.Rounded.Spellcheck,
+            onClick = onSpellWord
+        )
+    }
+}
+
+@Composable
+private fun AudioActionChip(
+    label: String,
+    active: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val bg = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (active) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) fg else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = fg
+            )
+        }
+    }
+}
+
+@Composable
 fun WordMeaningsSection(
     meanings: List<WordMeaning>,
     fallbackPos: String,
     fallbackDefinition: String,
-    fallbackExample: String?
+    fallbackExample: String?,
+    activeUtteranceId: String? = null,
+    onSpeakExample: ((String) -> Unit)? = null
 ) {
     val items = meanings.ifEmpty {
         listOf(
@@ -228,12 +309,15 @@ fun WordMeaningsSection(
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    if (!def.example.isNullOrBlank()) {
+                                    val exampleText = def.example
+                                    if (!exampleText.isNullOrBlank()) {
+                                        val isExampleSpeaking = activeUtteranceId ==
+                                            "example:${exampleText.trim().trim('“', '”', '"').hashCode()}"
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(top = 2.dp),
-                                            verticalAlignment = Alignment.Top
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Box(
                                                 modifier = Modifier
@@ -246,10 +330,28 @@ fun WordMeaningsSection(
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text(
-                                                text = "“${def.example}”",
+                                                text = "“$exampleText”",
                                                 style = ExampleSentenceStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
                                             )
+                                            if (onSpeakExample != null) {
+                                                IconButton(
+                                                    onClick = { onSpeakExample(exampleText) },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.VolumeUp,
+                                                        contentDescription = "Listen to example sentence",
+                                                        tint = if (isExampleSpeaking) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.secondary
+                                                        },
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

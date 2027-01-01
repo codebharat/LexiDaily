@@ -67,6 +67,21 @@ enum class WordLevel(
     }
 }
 
+enum class SpeechAccent(
+    val key: String,
+    val displayName: String,
+    val languageTag: String
+) {
+    US("us", "US English", "en-US"),
+    UK("uk", "UK English", "en-GB"),
+    INDIA("in", "Indian English", "en-IN");
+
+    companion object {
+        fun fromKey(key: String?): SpeechAccent =
+            entries.firstOrNull { it.key == key } ?: US
+    }
+}
+
 data class DictionaryWord(
     val id: Long = 0L,
     val word: String,

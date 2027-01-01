@@ -7,6 +7,7 @@ import com.lexidaily.app.data.local.WordEntityMapper
 import com.lexidaily.app.data.local.WordPreferences
 import com.lexidaily.app.data.remote.DictionaryRemoteDataSource
 import com.lexidaily.app.domain.model.DictionaryWord
+import com.lexidaily.app.domain.model.SpeechAccent
 import com.lexidaily.app.domain.model.WidgetTheme
 import com.lexidaily.app.domain.model.WordLevel
 import com.lexidaily.app.domain.model.WordSource
@@ -36,6 +37,7 @@ interface WordRepository {
     suspend fun setDailyRefreshEnabled(enabled: Boolean)
     suspend fun setWidgetTheme(theme: WidgetTheme)
     suspend fun setWordLevel(level: WordLevel)
+    suspend fun setSpeechAccent(accent: SpeechAccent)
     suspend fun setWidgetRefreshing(refreshing: Boolean)
 }
 
@@ -238,6 +240,10 @@ class DefaultWordRepository(
 
     override suspend fun setWordLevel(level: WordLevel) {
         preferencesStore.setWordLevel(level)
+    }
+
+    override suspend fun setSpeechAccent(accent: SpeechAccent) {
+        preferencesStore.setSpeechAccent(accent)
     }
 
     override suspend fun setWidgetRefreshing(refreshing: Boolean) {

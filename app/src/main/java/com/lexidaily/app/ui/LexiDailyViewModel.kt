@@ -31,6 +31,8 @@ data class LexiDailyUiState(
     val dailyRefreshEnabled: Boolean = true,
     val widgetTheme: WidgetTheme = WidgetTheme.PARCHMENT,
     val wordLevel: com.lexidaily.app.domain.model.WordLevel = com.lexidaily.app.domain.model.WordLevel.EXPRESSIVE,
+    val speechAccent: com.lexidaily.app.domain.model.SpeechAccent = com.lexidaily.app.domain.model.SpeechAccent.US,
+    val activeUtteranceId: String? = null,
     val lastUpdatedMillis: Long = 0L,
     val lastWidgetError: String? = null,
     val historyQuery: String = "",
@@ -85,14 +87,32 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
     private val repository = app.container.wordRepository
 
     private val transientState = MutableStateFlow(TransientState())
+    private val speaker = com.lexidaily.app.audio.PronunciationSpeaker(
+        context = application,
+        onUnavailable = { message ->
+            transientState.update { it.copy(feedbackMessage = message) }
+        }
+    )
 
     val uiState: StateFlow<LexiDailyUiState> = combine(
-        repository.currentWord,
-        repository.history,
-        repository.favorites,
-        repository.preferences,
-        transientState
-    ) { current, history, favorites, prefs, local ->
+        combine(
+            repository.currentWord,
+            repository.history,
+            repository.favorites,
+            repository.preferences
+        ) { current, history, favorites, prefs ->
+            listOf(current, history, favorites, prefs)
+        },
+        transientState,
+        speaker.activeUtteranceId
+    ) { repoValues, local, activeUtterance ->
+        val current = repoValues[0] as DictionaryWord?
+        @Suppress("UNCHECKED_CAST")
+        val history = repoValues[1] as List<DictionaryWord>
+        @Suppress("UNCHECKED_CAST")
+        val favorites = repoValues[2] as List<DictionaryWord>
+        val prefs = repoValues[3] as com.lexidaily.app.data.local.AppPreferences
+
         val resolvedDetail = local.detailWordId?.let { id ->
             history.firstOrNull { it.id == id } ?: current?.takeIf { it.id == id }
         }
@@ -106,6 +126,8 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
             dailyRefreshEnabled = prefs.dailyRefreshEnabled,
             widgetTheme = prefs.widgetTheme,
             wordLevel = prefs.wordLevel,
+            speechAccent = prefs.speechAccent,
+            activeUtteranceId = activeUtterance,
             lastUpdatedMillis = prefs.lastUpdatedMillis,
             lastWidgetError = prefs.lastWidgetError,
             historyQuery = local.historyQuery,
@@ -123,6 +145,7 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     init {
+        speaker.warmUp()
         viewModelScope.launch {
             runCatching { repository.ensureDailyWord() }
                 .onFailure {
@@ -296,11 +319,38 @@ class LexiDailyViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setSpeechAccent(accent: com.lexidaily.app.domain.model.SpeechAccent) {
+        viewModelScope.launch {
+            repository.setSpeechAccent(accent)
+            transientState.update {
+                it.copy(feedbackMessage = "Voice accent: ${accent.displayName}")
+            }
+            speaker.speakWord("LexiDaily", accent, slow = false)
+        }
+    }
+
+    fun speakWord(word: String, slow: Boolean = false) {
+        speaker.speakWord(word, uiState.value.speechAccent, slow = slow)
+    }
+
+    fun spellWord(word: String) {
+        speaker.spellWord(word, uiState.value.speechAccent)
+    }
+
+    fun speakExample(sentence: String) {
+        speaker.speakExample(sentence, uiState.value.speechAccent)
+    }
+
     fun resetAndRefreshWidget() {
         viewModelScope.launch {
             app.container.wordPreferences.setLastWidgetError(null)
             repository.setWidgetRefreshing(false)
             refreshWord()
         }
+    }
+
+    override fun onCleared() {
+        speaker.release()
+        super.onCleared()
     }
 }

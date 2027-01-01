@@ -63,10 +63,15 @@ fun TodayScreen(
     isRefreshing: Boolean,
     widgetTheme: WidgetTheme,
     wordLevel: com.lexidaily.app.domain.model.WordLevel,
+    activeUtteranceId: String?,
     onRefresh: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onLookupTerm: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onSpeakWord: (String) -> Unit,
+    onSpeakSlow: (String) -> Unit,
+    onSpellWord: (String) -> Unit,
+    onSpeakExample: (String) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -133,12 +138,16 @@ fun TodayScreen(
             HeroWordCard(
                 word = word,
                 wordLevel = wordLevel,
+                activeUtteranceId = activeUtteranceId,
                 isRefreshing = isRefreshing,
                 spinAngle = if (isRefreshing) spinAngle else 0f,
                 onRefresh = onRefresh,
                 onToggleFavorite = { onToggleFavorite(word.id) },
                 onShare = { shareWord(context, word) },
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                onSpeakWord = { onSpeakWord(word.word) },
+                onSpeakSlow = { onSpeakSlow(word.word) },
+                onSpellWord = { onSpellWord(word.word) }
             )
         }
 
@@ -147,7 +156,9 @@ fun TodayScreen(
                 meanings = word.meanings,
                 fallbackPos = word.partOfSpeech,
                 fallbackDefinition = word.primaryDefinition,
-                fallbackExample = word.primaryExample
+                fallbackExample = word.primaryExample,
+                activeUtteranceId = activeUtteranceId,
+                onSpeakExample = onSpeakExample
             )
         }
 
@@ -176,12 +187,16 @@ fun TodayScreen(
 private fun HeroWordCard(
     word: DictionaryWord,
     wordLevel: com.lexidaily.app.domain.model.WordLevel,
+    activeUtteranceId: String?,
     isRefreshing: Boolean,
     spinAngle: Float,
     onRefresh: () -> Unit,
     onToggleFavorite: () -> Unit,
     onShare: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onSpeakWord: () -> Unit,
+    onSpeakSlow: () -> Unit,
+    onSpellWord: () -> Unit
 ) {
     val prettyDate = runCatching {
         LocalDate.parse(word.shownDate)
@@ -246,6 +261,14 @@ private fun HeroWordCard(
                     )
                 }
             }
+
+            com.lexidaily.app.ui.components.PronunciationBar(
+                word = word.word,
+                activeUtteranceId = activeUtteranceId,
+                onSpeakWord = onSpeakWord,
+                onSpeakSlow = onSpeakSlow,
+                onSpellWord = onSpellWord
+            )
 
             Text(
                 text = word.primaryDefinition,

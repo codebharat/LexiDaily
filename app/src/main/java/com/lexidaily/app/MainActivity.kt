@@ -168,10 +168,15 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
                     isRefreshing = state.isRefreshing,
                     widgetTheme = state.widgetTheme,
                     wordLevel = state.wordLevel,
+                    activeUtteranceId = state.activeUtteranceId,
                     onRefresh = viewModel::refreshWord,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onLookupTerm = { viewModel.lookupWord(it, closeDialogOnSuccess = false) },
-                    onOpenSettings = { viewModel.setShowSettings(true) }
+                    onOpenSettings = { viewModel.setShowSettings(true) },
+                    onSpeakWord = { viewModel.speakWord(it, slow = false) },
+                    onSpeakSlow = { viewModel.speakWord(it, slow = true) },
+                    onSpellWord = viewModel::spellWord,
+                    onSpeakExample = viewModel::speakExample
                 )
 
                 AppTab.HISTORY -> HistoryScreen(
@@ -200,13 +205,18 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
     state.detailWord?.let { detail ->
         WordDetailSheet(
             word = detail,
+            activeUtteranceId = state.activeUtteranceId,
             onDismiss = viewModel::closeWordDetail,
             onToggleFavorite = { viewModel.toggleFavorite(detail.id) },
             onDelete = { viewModel.deleteWord(detail.id) },
             onLookupTerm = { term ->
                 viewModel.closeWordDetail()
                 viewModel.lookupWord(term, closeDialogOnSuccess = false)
-            }
+            },
+            onSpeakWord = { viewModel.speakWord(it, slow = false) },
+            onSpeakSlow = { viewModel.speakWord(it, slow = true) },
+            onSpellWord = viewModel::spellWord,
+            onSpeakExample = viewModel::speakExample
         )
     }
 
@@ -215,10 +225,12 @@ private fun LexiDailyAppRoot(viewModel: LexiDailyViewModel) {
             dailyRefreshEnabled = state.dailyRefreshEnabled,
             widgetTheme = state.widgetTheme,
             wordLevel = state.wordLevel,
+            speechAccent = state.speechAccent,
             lastWidgetError = state.lastWidgetError,
             onToggleDailyRefresh = viewModel::setDailyRefreshEnabled,
             onSelectWidgetTheme = viewModel::setWidgetTheme,
             onSelectWordLevel = viewModel::setWordLevel,
+            onSelectSpeechAccent = viewModel::setSpeechAccent,
             onPinWidget = { requestPinLexiWidget(context) },
             onResetWidget = viewModel::resetAndRefreshWidget,
             onDismiss = { viewModel.setShowSettings(false) }

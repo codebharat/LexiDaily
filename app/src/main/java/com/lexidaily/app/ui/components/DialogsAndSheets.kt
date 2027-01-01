@@ -54,10 +54,15 @@ import com.lexidaily.app.domain.model.WidgetTheme
 @Composable
 fun WordDetailSheet(
     word: DictionaryWord,
+    activeUtteranceId: String?,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
-    onLookupTerm: (String) -> Unit
+    onLookupTerm: (String) -> Unit,
+    onSpeakWord: (String) -> Unit,
+    onSpeakSlow: (String) -> Unit,
+    onSpellWord: (String) -> Unit,
+    onSpeakExample: (String) -> Unit
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -130,11 +135,21 @@ fun WordDetailSheet(
                 }
             }
 
+            PronunciationBar(
+                word = word.word,
+                activeUtteranceId = activeUtteranceId,
+                onSpeakWord = { onSpeakWord(word.word) },
+                onSpeakSlow = { onSpeakSlow(word.word) },
+                onSpellWord = { onSpellWord(word.word) }
+            )
+
             WordMeaningsSection(
                 meanings = word.meanings,
                 fallbackPos = word.partOfSpeech,
                 fallbackDefinition = word.primaryDefinition,
-                fallbackExample = word.primaryExample
+                fallbackExample = word.primaryExample,
+                activeUtteranceId = activeUtteranceId,
+                onSpeakExample = onSpeakExample
             )
 
             SynonymsAntonymsSection(
@@ -152,10 +167,12 @@ fun SettingsSheet(
     dailyRefreshEnabled: Boolean,
     widgetTheme: WidgetTheme,
     wordLevel: com.lexidaily.app.domain.model.WordLevel,
+    speechAccent: com.lexidaily.app.domain.model.SpeechAccent,
     lastWidgetError: String?,
     onToggleDailyRefresh: (Boolean) -> Unit,
     onSelectWidgetTheme: (WidgetTheme) -> Unit,
     onSelectWordLevel: (com.lexidaily.app.domain.model.WordLevel) -> Unit,
+    onSelectSpeechAccent: (com.lexidaily.app.domain.model.SpeechAccent) -> Unit,
     onPinWidget: () -> Unit,
     onResetWidget: () -> Unit,
     onDismiss: () -> Unit
@@ -207,6 +224,40 @@ fun SettingsSheet(
                 }
                 Text(
                     text = wordLevel.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "PRONUNCIATION ACCENT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    com.lexidaily.app.domain.model.SpeechAccent.entries.forEach { accent ->
+                        FilterChip(
+                            selected = speechAccent == accent,
+                            onClick = { onSelectSpeechAccent(accent) },
+                            label = {
+                                Text(
+                                    text = accent.displayName,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        )
+                    }
+                }
+                Text(
+                    text = "Uses your phone’s built-in offline Text-to-Speech voice. Tap an accent to preview it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lexidaily.app.domain.model.SpeechAccent
 import com.lexidaily.app.domain.model.WidgetTheme
 import com.lexidaily.app.domain.model.WordLevel
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ data class AppPreferences(
     val dailyRefreshEnabled: Boolean = true,
     val widgetTheme: WidgetTheme = WidgetTheme.PARCHMENT,
     val wordLevel: WordLevel = WordLevel.EXPRESSIVE,
+    val speechAccent: SpeechAccent = SpeechAccent.US,
     val isWidgetRefreshing: Boolean = false,
     val refreshStartedAtMillis: Long = 0L,
     val lastWidgetError: String? = null
@@ -46,6 +48,7 @@ interface WordPreferences {
     suspend fun setDailyRefreshEnabled(enabled: Boolean)
     suspend fun setWidgetTheme(theme: WidgetTheme)
     suspend fun setWordLevel(level: WordLevel)
+    suspend fun setSpeechAccent(accent: SpeechAccent)
 }
 
 class DataStoreWordPreferences(private val context: Context) : WordPreferences {
@@ -57,6 +60,7 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
         val DAILY_REFRESH_ENABLED = booleanPreferencesKey("daily_refresh_enabled")
         val WIDGET_THEME = stringPreferencesKey("widget_theme")
         val WORD_LEVEL = stringPreferencesKey("word_level")
+        val SPEECH_ACCENT = stringPreferencesKey("speech_accent")
         val IS_WIDGET_REFRESHING = booleanPreferencesKey("is_widget_refreshing")
         val REFRESH_STARTED_AT = longPreferencesKey("refresh_started_at_millis")
         val LAST_WIDGET_ERROR = stringPreferencesKey("last_widget_error")
@@ -70,6 +74,7 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
             dailyRefreshEnabled = prefs[Keys.DAILY_REFRESH_ENABLED] ?: true,
             widgetTheme = WidgetTheme.fromKey(prefs[Keys.WIDGET_THEME]),
             wordLevel = WordLevel.fromKey(prefs[Keys.WORD_LEVEL]),
+            speechAccent = SpeechAccent.fromKey(prefs[Keys.SPEECH_ACCENT]),
             isWidgetRefreshing = prefs[Keys.IS_WIDGET_REFRESHING] ?: false,
             refreshStartedAtMillis = prefs[Keys.REFRESH_STARTED_AT] ?: 0L,
             lastWidgetError = prefs[Keys.LAST_WIDGET_ERROR]?.takeIf { it.isNotBlank() }
@@ -127,6 +132,12 @@ class DataStoreWordPreferences(private val context: Context) : WordPreferences {
     override suspend fun setWordLevel(level: WordLevel) {
         context.lexiDailyDataStore.edit { prefs ->
             prefs[Keys.WORD_LEVEL] = level.key
+        }
+    }
+
+    override suspend fun setSpeechAccent(accent: SpeechAccent) {
+        context.lexiDailyDataStore.edit { prefs ->
+            prefs[Keys.SPEECH_ACCENT] = accent.key
         }
     }
 }

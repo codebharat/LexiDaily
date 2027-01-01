@@ -210,6 +210,10 @@ class DefaultWordRepositoryTest {
         override suspend fun setWordLevel(level: WordLevel) {
             state.value = state.value.copy(wordLevel = level)
         }
+
+        override suspend fun setSpeechAccent(accent: com.lexidaily.app.domain.model.SpeechAccent) {
+            state.value = state.value.copy(speechAccent = accent)
+        }
     }
 
     private class FakeWordDao : WordDao {
